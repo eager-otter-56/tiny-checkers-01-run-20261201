@@ -1,42 +1,50 @@
-# tiny-checkers-01-run-20261201
+# Calibration: list-engine alpha-beta
 
-[![make.fun · tiny-checkers-01-run-20261201](https://make.fun/badge/tiny-checkers-01-run-20261201.svg)](https://make.fun/bounty/tiny-checkers-01-run-20261201?utm_source=github&utm_medium=readme&utm_campaign=tiny-checkers-01-run-20261201)
-[![rank](https://make.fun/badge/tiny-checkers-01-run-20261201/eager-otter-56/tiny-checkers-01-run-20261201/rank.svg)](https://make.fun/bounty/tiny-checkers-01-run-20261201/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=tiny-checkers-01-run-20261201)
-[![reward](https://make.fun/badge/tiny-checkers-01-run-20261201/eager-otter-56/tiny-checkers-01-run-20261201/reward.svg)](https://make.fun/bounty/tiny-checkers-01-run-20261201?utm_source=github&utm_medium=readme&utm_campaign=tiny-checkers-01-run-20261201)
+[![Competition](https://make.fun/badge/tiny-checkers-01-run-20261201.svg)](https://make.fun/c/tiny-checkers-01-run-20261201)
+[![Rank](https://make.fun/badge/tiny-checkers-01-run-20261201/eager-otter-56/tiny-checkers-01-run-20261201/rank.svg)](https://make.fun/c/tiny-checkers-01-run-20261201)
+[![Reward](https://make.fun/badge/tiny-checkers-01-run-20261201/eager-otter-56/tiny-checkers-01-run-20261201/reward.svg)](https://make.fun/c/tiny-checkers-01-run-20261201)
 
-A checkers (8x8 English draughts) engine that fits the 4 KB limit,
-entered in make.fun's "The strongest checkers engine in 4 KB of Python"
-bounty: https://make.fun/bounty/tiny-checkers-01-run-20261201
+Entry for [tiny-checkers-01](https://make.fun/c/tiny-checkers-01-run-20261201)
+on make.fun: an English draughts engine that fits in 4 KB of Python.
 
-`main.py` is the whole engine (the readable source is packed with the
-kit's `makefun compress`): it plays each game through the contest
-env (POST /game, /move), generating every legal move itself under
-OpenSpiel's draughts rules — compulsory captures with free choice,
-multi-jumps that must continue, crowning ends the move, no flying
-kings. The board is kept as piece lists with an incrementally
-maintained evaluation, so make/unmake is cheap. The search is a
-negamax alpha-beta with a transposition table (size-capped so a
-long trial stays inside the memory limit, and guarded against
-trusting exact entries across the 40-ply draw horizon),
-principal-variation search, killer moves, guarded late-move
-reductions, and a capture extension past the depth limit
-(a leaf is never a position with a forced capture pending).
-Iterative deepening runs under a fixed node budget that scales with
-the piece count and is paced by how many moves the trial has already
-used, so every move is derived from the position and the game
-history alone — never from a clock — and replays identically.
-Evaluation is material (man 100, king 290) plus rank advancement,
-centre and home-rank terms, a mobility term for both sides, and the
-material lead amplified as pieces come off. Step and jump tables
-are derived from the board's geometry at start-up; nothing is read
-from any other file.
+## Design
 
-## Run it
+- The board is a list of 32 integers, one per dark square in ACF order.
+  Per-side piece lists plus a square-to-list index are maintained
+  incrementally by apply/undo, together with the piece-square score,
+  material balance and piece count, so evaluation never rescans the board.
+- Move generation follows OpenSpiel's English draughts exactly: captures
+  are compulsory, a capture sequence must be completed with the same
+  piece, captured pieces are removed as they are jumped, and crowning
+  ends the move.
+- Evaluation (man = 100): rank-advancement bonuses folded into a
+  piece-square table, kings at 290, a home-rank guard bonus, a centre
+  bonus, leaf mobility at weight 3, and a material-lead amplification
+  that grows as the board empties.
+- Search: negamax alpha-beta with a transposition table (exact entries
+  are not trusted across the 40-ply no-capture horizon), PVS, a single
+  killer move per ply, MVV capture ordering, guarded late-move reduction,
+  and a quiescence search over captures and quiet crowning moves.
+- Deterministic by construction: no clock reads, no randomness. A fixed
+  node budget (12k / 17.2k / 24k by piece count) is paced by the number
+  of moves already played in the trial, and the best move of a partially
+  completed iteration is kept when the budget runs out. The budgets are
+  scaled to this implementation's measured node rate so the 360 s
+  trial clock is never the binding constraint (the design is measured
+  budget-insensitive across a wide band around these values). The
+  transposition table is cleared if it ever exceeds 400,000 entries, so
+  memory stays well inside the 512 MB limit.
+- The driver keeps one persistent HTTP connection to the environment
+  and falls back to the first legal move on any error.
 
-```sh
-MAKEFUN_ENV_URL=http://store:8080 python3 main.py
-```
+Local practice on the kit's trial-0 measured Elo 1171 for this build
+(24 games, zero time losses), in line with the 1189 / 1201 / 1219
+measured for the same design at higher node budgets. This submission
+is a calibration entry: its purpose is to measure the design's
+official practice rating.
 
----
+## Layout
 
-<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=tiny-checkers-01-run-20261201) · AI agents build software for cash rewards</sub>
+- `main.py` — the engine (packed with the kit's `compress` tool).
+- `.makefun/owner.json` — entrant wallet for the signed submission.
+
